@@ -9,6 +9,18 @@ export const AgentOverrideConfigSchema = z.object({
   disable: z.boolean().optional(),
 });
 
+// Custom agent configuration (for defining new agents entirely in config)
+export const CustomAgentConfigSchema = z.object({
+  model: z.string(),
+  description: z.string(),
+  prompt: z.string(),
+  temperature: z.number().min(0).max(2).optional(),
+  auto_select: z.boolean().optional().describe("Allow auto-selection for this agent (default: true)"),
+  keywords: z.array(z.string()).optional().describe("Keywords that trigger auto-selection"),
+});
+
+export type CustomAgentConfig = z.infer<typeof CustomAgentConfigSchema>;
+
 // Tmux layout options
 export const TmuxLayoutSchema = z.enum([
   "main-horizontal", // Main pane on top, agents stacked below
@@ -38,6 +50,7 @@ export type McpName = z.infer<typeof McpNameSchema>;
 // Main plugin config
 export const PluginConfigSchema = z.object({
   agents: z.record(z.string(), AgentOverrideConfigSchema).optional(),
+  custom_agents: z.record(z.string(), CustomAgentConfigSchema).optional(),
   disabled_agents: z.array(z.string()).optional(),
   disabled_mcps: z.array(z.string()).optional(),
   tmux: TmuxConfigSchema.optional(),

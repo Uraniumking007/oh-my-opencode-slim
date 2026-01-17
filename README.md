@@ -41,6 +41,8 @@
   - [Playwright Integration](#playwright-integration)
 - [🔌 **MCP Servers**](#mcp-servers)
 - [⚙️ **Configuration**](#configuration)
+  - [Custom Agents](#custom-agents)
+  - [Agent Auto-Selection](#agent-auto-selection)
 - [🗑️ **Uninstallation**](#uninstallation)
 
 ---
@@ -51,7 +53,9 @@ The plugin follows a "Hub and Spoke" model:
 
 1. **The Orchestrator (Hub)**: The main entry point for user requests. It analyzes the task and decides which specialized agents to call.
 2. **Specialized Agents (Spokes)**: Domain-specific experts (e.g., UI/UX, Documentation, Architecture) that handle narrow tasks with high precision.
-3. **Background Manager**: A robust engine that allows the Orchestrator to "fire and forget" tasks (like deep codebase searches or documentation research) while continuing to work on other parts of the problem.
+3. **Agent Auto-Selection**: Smart keyword-based agent selection - the orchestrator can delegate without manually specifying agents.
+4. **Custom Agents**: Define new specialized agents entirely in config without touching code.
+5. **Background Manager**: A robust engine that allows the Orchestrator to "fire and forget" tasks (like deep codebase searches or documentation research) while continuing to work on other parts of the problem.
 
 ### 🏛️ The Flow of a Request
 
@@ -59,11 +63,11 @@ The plugin follows a "Hub and Spoke" model:
 
 1. **User Prompt**: "Refactor the auth logic and update the docs."
 2. **Orchestrator**: Creates a TODO list.
-3. **Delegation**:
-   - Launches an `@explore` background task to find all auth-related files.
-   - Launches a `@librarian` task to check the latest documentation for the auth library used.
+3. **Auto-Delegation**:
+   - Launches a background task: "Find all auth-related files" → Auto-selects `@explore` (keyword: "find")
+   - Launches a background task: "Check auth library documentation" → Auto-selects `@librarian` (keyword: "documentation")
 4. **Integration**: Once background results are ready, the Orchestrator performs the refactor.
-5. **Finalization**: Passes the changes to `@document-writer` to update the README.
+5. **Finalization**: Delegates to `@document-writer` to update the README (keyword: "docs").
 
 ---
 
@@ -405,6 +409,109 @@ You can disable specific agents using the `disabled_agents` array:
 ```json
 {
   "disabled_agents": ["multimodal-looker", "code-simplicity-reviewer"]
+}
+```
+
+### Custom Agents
+
+You can define entirely new agents in your config without modifying any code:
+
+```json
+{
+  "custom_agents": {
+    "your-agent-name": {
+      "model": "provider/model-name",
+      "description": "Brief description shown to orchestrator",
+      "prompt": "Full system prompt defining the agent's role and capabilities",
+      "temperature": 0.7,
+      "auto_select": true,
+      "keywords": ["trigger", "words", "for", "auto", "selection"]
+    }
+  }
+}
+```
+
+**Example: A specialized Python expert agent**
+
+```json
+{
+  "custom_agents": {
+    "python-expert": {
+      "model": "anthropic/claude-3-5-sonnet",
+      "description": "Python specialist for async, type hints, and testing",
+      "temperature": 0.6,
+      "auto_select": true,
+      "keywords": ["python", "async", "asyncio", "pytest", "type hints", "pydantic"],
+      "prompt": "You are a Python expert specializing in async programming, type hints, and pytest. Always use modern Python 3.11+ features. Ensure full type coverage and comprehensive tests."
+    }
+  }
+}
+```
+
+Custom agents:
+- Automatically appear in the orchestrator's agent table
+- Can be delegated to via `background_task`
+- Support auto-selection based on keywords
+- Can be overridden or disabled like built-in agents
+
+### Agent Auto-Selection
+
+The orchestrator can automatically select the best agent for a task based on keywords in the prompt. This works for both built-in and custom agents.
+
+**How it works:**
+1. The orchestrator calls `background_task` without specifying an `agent`
+2. The system analyzes the task prompt against all agents' keywords
+3. The agent with the most keyword matches is selected
+4. If selected automatically, the output shows: `Auto-selected: {agent-name}`
+
+**Built-in agent keywords:**
+
+| Agent | Keywords |
+|-------|----------|
+| explore | find, search, grep, locate, where, files, codebase, scan |
+| librarian | documentation, docs, github, library, package, npm, api reference |
+| oracle | strategy, architecture, design, approach, debug, why, tradeoff |
+| frontend-ui-ux-engineer | ui, ux, component, design, layout, style, css, tailwind |
+| document-writer | readme, documentation, write docs, comment, explain |
+| multimodal-looker | image, screenshot, diagram, visual, picture, photo |
+| code-simplicity-reviewer | review, simplify, refactor, clean, complexity, yagni |
+
+**Example usage:**
+
+The orchestrator can delegate like this:
+
+```javascript
+// Auto-selection (recommended)
+background_task(
+  description="Find auth files",
+  prompt="Search the codebase for all authentication implementations"
+)
+// → Will auto-select: explore
+
+background_task(
+  description="React docs",
+  prompt="How does React Query handle caching?"
+)
+// → Will auto-select: librarian
+
+// Manual selection (when you know exactly which agent to use)
+background_task(
+  agent="oracle",
+  description="Debug strategy",
+  prompt="Analyze why the authentication flow is failing"
+)
+```
+
+**Disabling auto-selection for an agent:**
+
+```json
+{
+  "custom_agents": {
+    "my-agent": {
+      "auto_select": false,
+      "...": "..."
+    }
+  }
 }
 ```
 

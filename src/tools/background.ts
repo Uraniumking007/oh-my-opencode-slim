@@ -1,13 +1,13 @@
 import { tool, type PluginInput, type ToolDefinition } from "@opencode-ai/plugin";
 import type { BackgroundTaskManager } from "../features";
-import { getAgentListDescription, getAgentNames } from "../agents";
+import { getAgentListDescription, getAgentNames, selectAgent } from "../agents";
 import {
   POLL_INTERVAL_MS,
   MAX_POLL_TIME_MS,
   DEFAULT_TIMEOUT_MS,
   STABLE_POLLS_THRESHOLD,
 } from "../config";
-import type { TmuxConfig } from "../config/schema";
+import type { TmuxConfig, PluginConfig } from "../config/schema";
 
 const z = tool.schema;
 
@@ -21,31 +21,50 @@ type ToolContext = {
 export function createBackgroundTools(
   ctx: PluginInput,
   manager: BackgroundTaskManager,
-  tmuxConfig?: TmuxConfig
+  tmuxConfig?: TmuxConfig,
+  pluginConfig?: PluginConfig
 ): Record<string, ToolDefinition> {
-  const agentList = getAgentListDescription();
-  const agentNames = getAgentNames().join(", ");
+  const agentList = getAgentListDescription(pluginConfig);
+  const agentNames = getAgentNames(pluginConfig).join(", ");
 
   const background_task = tool({
     description: `Run agent task. Use sync=true to wait for result, sync=false (default) to run in background.
 
 Agents: ${agentList}.
 
+Auto-selection: If agent is not specified, the best agent will be auto-selected based on the task.
+
 Async mode returns task_id immediately - use \`background_output\` to get results.
 Sync mode blocks until completion and returns the result directly.`,
     args: {
       description: z.string().describe("Short description of the task (5-10 words)"),
       prompt: z.string().describe("The task prompt for the agent"),
-      agent: z.string().describe(`Agent to use: ${agentNames}`),
+      agent: z.string().optional().describe(`Agent to use (auto-selected if not provided): ${agentNames}`),
       sync: z.boolean().optional().describe("Wait for completion (default: false = async)"),
       session_id: z.string().optional().describe("Continue existing session (sync mode only)"),
     },
     async execute(args, toolContext) {
       const tctx = toolContext as ToolContext;
-      const agent = String(args.agent);
       const prompt = String(args.prompt);
       const description = String(args.description);
       const isSync = args.sync === true;
+
+      // Auto-select agent if not provided
+      let agent: string;
+      let autoSelected = false;
+
+      if (args.agent) {
+        agent = String(args.agent);
+      } else {
+        const match = selectAgent(prompt, pluginConfig);
+        if (!match) {
+          return `Error: Could not auto-select an agent for this task. Please specify an agent explicitly.
+
+Available agents: ${agentNames}`;
+        }
+        agent = match.agent;
+        autoSelected = true;
+      }
 
       if (isSync) {
         return await executeSync(description, prompt, agent, tctx, ctx, tmuxConfig, args.session_id as string | undefined);
@@ -58,10 +77,12 @@ Sync mode blocks until completion and returns the result directly.`,
         parentSessionId: tctx.sessionID,
       });
 
+      const autoNote = autoSelected ? `\nAuto-selected: ${agent}` : "";
+
       return `Background task launched.
 
 Task ID: ${task.id}
-Agent: ${agent}
+Agent: ${agent}${autoNote}
 Status: running
 
 Use \`background_output\` with task_id="${task.id}" to get results.`;

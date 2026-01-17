@@ -43,7 +43,7 @@ const OhMyOpenCodeLite: Plugin = async (ctx) => {
   }
 
   const backgroundManager = new BackgroundTaskManager(ctx, tmuxConfig);
-  const backgroundTools = createBackgroundTools(ctx, backgroundManager, tmuxConfig);
+  const backgroundTools = createBackgroundTools(ctx, backgroundManager, tmuxConfig, config);
   const mcps = createBuiltinMcps(config.disabled_mcps);
   const skillMcpManager = SkillMcpManager.getInstance();
   const skillTools = createSkillTools(skillMcpManager);
@@ -111,5 +111,5 @@ const OhMyOpenCodeLite: Plugin = async (ctx) => {
 
 export default OhMyOpenCodeLite;
 
-export type { PluginConfig, AgentOverrideConfig, AgentName, McpName, TmuxConfig, TmuxLayout } from "./config";
+export type { PluginConfig, AgentOverrideConfig, CustomAgentConfig, AgentName, McpName, TmuxConfig, TmuxLayout } from "./config";
 export type { RemoteMcpConfig } from "./mcp";
